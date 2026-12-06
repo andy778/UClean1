@@ -272,7 +272,7 @@ Full recipe with rationale: [`rtl433-decoder.md`](rtl433-decoder.md).
 ## 8. Reference implementation
 
 A C decoder for [rtl_433](https://github.com/merbanan/rtl_433) exists:
-[andy778/rtl_433, branch `uponor-clean1-pr`](https://github.com/andy778/rtl_433/blob/uponor-clean1-pr/src/devices/uponor_clean1.c).
+[andy778/rtl_433, branch `feat-uponor-clean1`](https://github.com/andy778/rtl_433/blob/feat-uponor-clean1/src/devices/uponor_clean1.c).
 It implements address-sync via `bitbuffer_search`, all three validation gates
 from §3 (nRF905 CRC, `hdr_len == 12+N`, application CRC), `id` = `node_src`
 with the recipient as a separate `node_dst` field, the §4 type names, and a
