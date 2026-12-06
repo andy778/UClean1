@@ -11,7 +11,7 @@ this page exists to keep them apart and give each a `#define`-able name.
 Meanings and live sources are the canonical table in
 [`README.md`](README.md#the-5-message-types); these are just the
 `#define`-able names for it. The rtl_433 decoder's `msg_name` field
-(`add-uponor-clean1-upstream` branch) already uses these corrected names, not
+(`uponor-clean1-pr` branch) already uses these corrected names, not
 the older shifted set — see the spec §8.
 
 ```c

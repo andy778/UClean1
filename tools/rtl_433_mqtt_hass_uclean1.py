@@ -2,7 +2,7 @@
 # coding=utf-8
 #
 # Minimal Home Assistant MQTT discovery bridge for the Uponor Clean 1
-# rtl_433 decoder (andy778/rtl_433, branch add-uponor-clean1-upstream).
+# rtl_433 decoder (andy778/rtl_433, branch uponor-clean1-pr).
 # Trimmed from upstream's examples/rtl_433_mqtt_hass.py: only the field
 # mappings this decoder actually emits (msg_name, msg_type, role,
 # node_dst) are kept.

@@ -49,7 +49,7 @@ systemctl --user status rtl433-uclean1.service
 journalctl --user -u rtl433-uclean1.service -f
 ```
 
-New devices (`Uponor-Clean-1-<node id>`) should appear in Home Assistant
+New devices (`Uponor-Clean1-<node id>`) should appear in Home Assistant
 within about a minute (heartbeat cadence is ~62s).
 
 The outer unit's device gets one `problem` binary sensor per alarm type

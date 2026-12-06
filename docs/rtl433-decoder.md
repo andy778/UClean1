@@ -4,7 +4,7 @@
 Assistant. Chip: Nordic **nRF9E5** (nRF905 transceiver + 8051 MCU) on U1.
 
 Decoder lives in the fork, not this repo:
-**[andy778/rtl_433, branch `add-uponor-clean1-upstream`](https://github.com/andy778/rtl_433/blob/add-uponor-clean1-upstream/src/devices/uponor_clean1.c)**.
+**[andy778/rtl_433, branch `uponor-clean1-pr`](https://github.com/andy778/rtl_433/blob/uponor-clean1-pr/src/devices/uponor_clean1.c)**.
 It is **enabled**, CRC-gated, and tested end-to-end against a real capture
 (zero false positives on an unrelated 433 MHz capture).
 
@@ -24,7 +24,7 @@ rtl_sdr -f 868.20M -s 1024000 -g 49 -n $((1024000*300)) capture.cu8
   RTL-SDR's DC self-mixing spike; centered on it, rtl_433 sees nothing.
 - `-g 49`: high gain, low gain sits near the noise floor.
 - Cadence: one event every ~62 s, a two-packet exchange (poll + response).
-- Boot burst (all 5 alarm types, as clear): `rtl_433 -R 387 -f 868.2M -Y minmax -F json:boot.json`,
+- Boot burst (all 5 alarm types, as clear): `rtl_433 -R 402 -f 868.2M -Y minmax -F json:boot.json`,
   then power-cycle the outer unit. `FUN_e372` sends all five on reconnect.
 
 ### Receivers tested
@@ -153,8 +153,8 @@ the condition it looks for:
 2. Disconnect **one** actuator from the output row's screw terminals — e.g.
    `MV5` (aeration, `E045`). One channel only, so the resulting code is
    unambiguous.
-3. Start the capture *first*: `rtl_433 -R 387 -f 868.2M -Y minmax -F json:fault.json`
-   (387 is the fork's protocol number; confirm with
+3. Start the capture *first*: `rtl_433 -R 402 -f 868.2M -Y minmax -F json:fault.json`
+   (402 is the protocol number in the fork and the one proposed upstream; confirm with
    `rtl_433 -R 9999 2>&1 | grep -i uponor`)
 4. Power on. The self-test runs at the first phase transition; the fault
    should broadcast as `msg_type=0x22`, `msg_state=1`, labelled
@@ -169,7 +169,7 @@ Keep it brief and don't run a treatment cycle with an actuator disconnected.
 
 ## Build & test
 
-The decoder lives on the `add-uponor-clean1-upstream` branch of
+The decoder lives on the `uponor-clean1-pr` branch of
 [andy778/rtl_433](https://github.com/andy778/rtl_433), a fork of upstream
 [merbanan/rtl_433](https://github.com/merbanan/rtl_433) — not yet upstreamed.
 
@@ -179,7 +179,7 @@ pkg-config`.
 
 ```bash
 git clone https://github.com/andy778/rtl_433 && cd rtl_433
-git checkout add-uponor-clean1-upstream
+git checkout uponor-clean1-pr
 mkdir build && cd build && cmake .. && make -j
 ./src/rtl_433 -r capture.cu8 -F json   # decoder is enabled, no -R needed
 ```
@@ -320,5 +320,5 @@ useful to report back — see "What's still open" above for the full picture:
 - Open an issue against [this repo](https://github.com/andy778/UClean1/issues)
   (protocol/decoding questions) or
   [the fork](https://github.com/andy778/rtl_433/issues) (build/decoder-code
-  issues specific to `add-uponor-clean1-upstream`) — whichever fits what you
+  issues specific to `uponor-clean1-pr`) — whichever fits what you
   hit.

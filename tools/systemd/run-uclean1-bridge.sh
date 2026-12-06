@@ -18,10 +18,10 @@
 # rtl_433_mqtt_hass_uclean1.py is expected next to this script (see
 # README.md, Install).
 #
-# -R 387 restricts rtl_433 to the uponor_clean1 decoder only. Without it,
+# -R 402 restricts rtl_433 to the uponor_clean1 decoder only. Without it,
 # every other default-enabled decoder runs against the same raw signal too,
 # and some produce false-positive "devices" (confirmed: Elsner-Solexa) that
-# the bridge then happily publishes to Home Assistant as if real. 387 is
+# the bridge then happily publishes to Home Assistant as if real. 402 is
 # this protocol's number in the andy778/rtl_433 fork this script is built
 # from -- if it ever stops matching (decoder list changed upstream), find
 # the current number with `rtl_433 -R 9999 2>&1 | grep -i uponor`.
@@ -32,7 +32,7 @@ cleanup() {
 }
 trap cleanup EXIT TERM INT
 
-rtl_433 -f 868.05M -s 1000k -Y minmax -R 387 \
+rtl_433 -f 868.05M -s 1000k -Y minmax -R 402 \
     -F "mqtt://YOUR_HA_HOST:1883,user=${MQTT_USERNAME},pass=${MQTT_PASSWORD},retain=0,events=uclean1/events,devices=uclean1/events/devices[/model][/id]" &
 RTL_PID=$!
 
