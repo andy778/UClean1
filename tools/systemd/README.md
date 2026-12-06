@@ -26,9 +26,13 @@ Edit `~/.config/rtl433-uclean1/run-uclean1-bridge.sh` and replace both
 hostname.
 
 Requirements on `PATH` for the user the service runs as: `rtl_433` (built
-per docs/rtl433-decoder.md) and `python3` with the
-[`paho-mqtt`](https://pypi.org/project/paho-mqtt/) package installed
-(`pip install --user paho-mqtt` or your distro's package).
+per docs/rtl433-decoder.md -- a distro/pacman/apt package build of
+upstream rtl_433 does **not** have the `uponor_clean1` decoder and will
+silently run only its own generic protocols instead; check `rtl_433 -R
+9999 2>&1 | grep -i uponor` lists it before relying on `PATH`) and
+`python3` with the [`paho-mqtt`](https://pypi.org/project/paho-mqtt/)
+package installed (`pip install --user paho-mqtt` or your distro's
+package).
 
 ```bash
 mkdir -p ~/.config/systemd/user
