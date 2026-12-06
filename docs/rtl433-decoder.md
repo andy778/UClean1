@@ -24,7 +24,7 @@ rtl_sdr -f 868.20M -s 1024000 -g 49 -n $((1024000*300)) capture.cu8
   RTL-SDR's DC self-mixing spike; centered on it, rtl_433 sees nothing.
 - `-g 49`: high gain, low gain sits near the noise floor.
 - Cadence: one event every ~62 s, a two-packet exchange (poll + response).
-- Boot burst (all 5 alarm types, as clear): `rtl_433 -R 321 -f 868.2M -Y minmax -F json:boot.json`,
+- Boot burst (all 5 alarm types, as clear): `rtl_433 -R 387 -f 868.2M -Y minmax -F json:boot.json`,
   then power-cycle the outer unit. `FUN_e372` sends all five on reconnect.
 
 ### Receivers tested
@@ -153,10 +153,12 @@ the condition it looks for:
 2. Disconnect **one** actuator from the output row's screw terminals — e.g.
    `MV5` (aeration, `E045`). One channel only, so the resulting code is
    unambiguous.
-3. Start the capture *first*: `rtl_433 -R 321 -f 868.2M -Y minmax -F json:fault.json`
+3. Start the capture *first*: `rtl_433 -R 387 -f 868.2M -Y minmax -F json:fault.json`
+   (387 is the fork's protocol number; confirm with
+   `rtl_433 -R 9999 2>&1 | grep -i uponor`)
 4. Power on. The self-test runs at the first phase transition; the fault
-   should broadcast as `msg_type=0x22`, `msg_state=1` (the current decoder
-   labels it `high_water`).
+   should broadcast as `msg_type=0x22`, `msg_state=1`, labelled
+   `device_fault`.
 5. Power off, reconnect the actuator, power on, and confirm the panel returns
    to `E000` / all-clear (which should also yield a `state=0` frame — the
    clear transition, also never yet captured).
