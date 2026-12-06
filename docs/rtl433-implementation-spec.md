@@ -137,7 +137,7 @@ as clear at boot.
 
 | Type | Name | Driven by (RAM alarm record) | Display codes | On-air confirmation |
 | --- | --- | --- | --- | --- |
-| `0x20` | chemical_low | `0x06FF` | E021 | unconfirmed — see §6 note |
+| `0x20` | chemical_low | `0x06FF` | E021 | **confirmed on air, `state=0` only** — live decode, §6 |
 | `0x21` | high_water | `0x0707`, `0x070F`, `0x075B` (OR) | E031, E032, E033 | unconfirmed — see §6 note |
 | `0x22` | device_fault | `0x0717 + 8·i` (i = 0–5), `0x0747` (OR) | E040–E045, E047 | unconfirmed — see §6 note |
 | `0x23` | sludge_reminder | `0x074F` | E051 | **never captured on air** |
@@ -218,6 +218,27 @@ Expected decode for all four: `id` = the frame's `node_src` hex
 (`c0234b` for all four above, since the outer unit sent all of them),
 `msg_type`/`msg_name` per §4, both CRCs valid.
 
+### Live decode, 2026-12-06 (board B)
+
+The first `chemical_low` frame decoded live, not reconstructed. The reference
+decoder (§8) ran against board B's link. E021 had been showing on the indoor
+panel, and the outer unit's green Test button was then pressed briefly. A
+hold under 5 s was requested, but the exact duration wasn't measured. One
+alarm frame followed, and E021 cleared from the panel:
+
+```
+INFO:root:Alarm Uponor-Clean-1-c0234b chemical_low: 0
+```
+
+The line above is what the HA bridge logged. The bridge writes it only for a
+`role=message` frame from `c0234b` that carries `msg_name=chemical_low` and
+`msg_state=0`. The decoder emits a frame only after both CRCs pass. So this
+is a real on-air `type=0x20` frame, and its name agrees with the §4 mapping.
+Nothing more was kept: there is no full JSON record, no raw bytes and no I/Q
+file. Expect one frame, not five. The other four types
+didn't appear, so this was not a five-type resync (§9). It is still
+`state=0`, so `state=1` remains uncaptured.
+
 A reference implementation's exact output shape (JSON field names) is in the
 rtl_433 decoder itself — see §8.
 
@@ -233,7 +254,9 @@ plain power-cycle triggers it:
 1. Power off the outer unit.
 2. Disconnect **one** actuator from the output row's screw terminals (e.g.
    `MV5`, aeration — see [`README.md`](../README.md) for the terminal map).
-3. Start capture first: `rtl_433 -R 321 -f 868.2M -Y minmax -F json:fault.json`
+3. Start capture first: `rtl_433 -R 387 -f 868.2M -Y minmax -F json:fault.json`
+   (387 is the protocol number in the andy778/rtl_433 fork; confirm with
+   `rtl_433 -R 9999 2>&1 | grep -i uponor`)
 4. Power on — the self-test fails that channel at the phase-1 transition and
    should broadcast `msg_type=0x22`, `msg_state=1` (E045 on the display).
 5. Reconnect, power-cycle again, confirm a `state=0` clear frame.
@@ -276,6 +299,14 @@ equivalent (no C code needed) and capture recipes.
   exercised on air. There is no authentication: write commands can stop
   the plant, drive outputs or re-pair the unit (cmd `0x80`).
 - `msg_state=1` has never been observed (§4, §7).
+- What a short Test-button press does on air. Observed once on board B, §6:
+  it cleared a showing E021 and produced one `chemical_low` `state=0` frame.
+  In static analysis, a caller of the hold-timer `FUN_a245` reaches `FUN_e603`
+  when the timer returns < 6. `FUN_e603` zeroes RAM `0x0150`–`0x0158` and then
+  calls `FUN_e427`, the five-type resync. Two points are unresolved: whether
+  that branch is the short press, and why only one frame (not five) was
+  seen. Don't use a short press as a non-destructive way to read alarm
+  state, because it cleared the alarm.
 - No TX has ever been attempted from a third-party implementation against
   the real panel — the config in §2 is correct per the firmware's own write,
   but "the panel accepts a frame built by someone else's TX chain" is
