@@ -230,7 +230,9 @@ alarm frame followed, and E021 cleared from the panel:
 INFO:root:Alarm Uponor-Clean-1-c0234b chemical_low: 0
 ```
 
-The line above is what the HA bridge logged. The bridge writes it only for a
+The line above is what the HA bridge logged, under the decoder's model name
+at the time (`Uponor-Clean-1`; now `Uponor-Clean1`, per upstream's model-name
+rule). The bridge writes it only for a
 `role=message` frame from `c0234b` that carries `msg_name=chemical_low` and
 `msg_state=0`. The decoder emits a frame only after both CRCs pass. So this
 is a real on-air `type=0x20` frame, and its name agrees with the §4 mapping.
@@ -254,8 +256,8 @@ plain power-cycle triggers it:
 1. Power off the outer unit.
 2. Disconnect **one** actuator from the output row's screw terminals (e.g.
    `MV5`, aeration — see [`README.md`](../README.md) for the terminal map).
-3. Start capture first: `rtl_433 -R 387 -f 868.2M -Y minmax -F json:fault.json`
-   (387 is the protocol number in the andy778/rtl_433 fork; confirm with
+3. Start capture first: `rtl_433 -R 402 -f 868.2M -Y minmax -F json:fault.json`
+   (402 is the protocol number in the andy778/rtl_433 fork; confirm with
    `rtl_433 -R 9999 2>&1 | grep -i uponor`)
 4. Power on — the self-test fails that channel at the phase-1 transition and
    should broadcast `msg_type=0x22`, `msg_state=1` (E045 on the display).
@@ -270,7 +272,7 @@ Full recipe with rationale: [`rtl433-decoder.md`](rtl433-decoder.md).
 ## 8. Reference implementation
 
 A C decoder for [rtl_433](https://github.com/merbanan/rtl_433) exists:
-[andy778/rtl_433, branch `add-uponor-clean1-upstream`](https://github.com/andy778/rtl_433/blob/add-uponor-clean1-upstream/src/devices/uponor_clean1.c).
+[andy778/rtl_433, branch `uponor-clean1-pr`](https://github.com/andy778/rtl_433/blob/uponor-clean1-pr/src/devices/uponor_clean1.c).
 It implements address-sync via `bitbuffer_search`, all three validation gates
 from §3 (nRF905 CRC, `hdr_len == 12+N`, application CRC), `id` = `node_src`
 with the recipient as a separate `node_dst` field, the §4 type names, and a
