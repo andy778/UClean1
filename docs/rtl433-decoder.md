@@ -130,9 +130,9 @@ sent; that needs a TX-capable radio.)
   wording implying otherwise. Only `heartbeat` (`0x24`) is on solid footing
   here; treat `0x20`/`0x21`/`0x22` as "decoder confirmed correct against at
   most one real frame, not three," and `0x23`/`0x26` as unconfirmed on air.
-- Every capture so far is `state=0` (all-clear). No `state=1` frame has ever
-  been recorded, so the state byte's meaning is firmware-derived, not observed.
-  The recipe below forces one.
+- One `state=1` frame has been recorded: `chemical_low`, 2026-12-07
+  (spec §6). For the other types the state byte's meaning is still
+  firmware-derived, not observed. The recipe below forces a `device_fault`.
 - The decoder in the fork uses the corrected field order and type names and
   checks the application CRC since
   [andy778/rtl_433#5](https://github.com/andy778/rtl_433/pull/5). Older
@@ -304,9 +304,9 @@ Everything above should get you from a clean clone to alarms in Home
 Assistant. If you're trying this against a real unit, here's what's actually
 useful to report back — see "What's still open" above for the full picture:
 
-- **A `state=1` frame, any alarm type.** Every capture so far is `state=0`
-  (all-clear) — the state byte's meaning is derived from firmware, never
-  observed on air. The "Recipe: capturing a `state=1` frame" above describes
+- **A `state=1` frame of a type other than `chemical_low`.** Only
+  `chemical_low` has been seen active on air (spec §6); for the rest the
+  state byte's meaning is derived from firmware. The "Recipe: capturing a `state=1` frame" above describes
   one way to force one (disconnecting an actuator before power-up); a real
   fault triggering it naturally is just as valuable, maybe more.
 - **A `0x26` (`gsm_fault`) frame**, of any state. Not seen on air at all yet.

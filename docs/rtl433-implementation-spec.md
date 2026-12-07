@@ -137,7 +137,7 @@ as clear at boot.
 
 | Type | Name | Driven by (RAM alarm record) | Display codes | On-air confirmation |
 | --- | --- | --- | --- | --- |
-| `0x20` | chemical_low | `0x06FF` | E021 | **confirmed on air, `state=0` only** — live decode, §6 |
+| `0x20` | chemical_low | `0x06FF` | E021 | **confirmed on air, `state=0` and `state=1`** — live decodes, §6 |
 | `0x21` | high_water | `0x0707`, `0x070F`, `0x075B` (OR) | E031, E032, E033 | unconfirmed — see §6 note |
 | `0x22` | device_fault | `0x0717 + 8·i` (i = 0–5), `0x0747` (OR) | E040–E045, E047 | unconfirmed — see §6 note |
 | `0x23` | sludge_reminder | `0x074F` | E051 | **never captured on air** |
@@ -150,9 +150,9 @@ all-clear boot burst could not tell the two mappings apart, because it only
 shows which type numbers exist. The record templates settle it: `0x06FE`
 holds code `0x15` (E021, `0xbe20`) and `0x0756` holds `0x0C` (E012, `0xbe93`).
 
-No `state=1` (active-fault) frame of any type has ever been captured. Treat
-the `state` field's exact bit semantics as firmware-derived, not
-empirically verified, until §7's recipe is run.
+One `state=1` (active) frame has been captured: `chemical_low`, §6. It
+matches the firmware reading (`state` byte `0x01` = active). For the other
+types, `state=1` is still firmware-derived only.
 
 Cross-reference to the EEPROM/display E-code numbering (a related but
 *different* numbering space — do not conflate) is in
@@ -240,15 +240,41 @@ rule). The bridge writes it only for a
 is a real on-air `type=0x20` frame, and its name agrees with the §4 mapping.
 Nothing more was kept: there is no full JSON record, no raw bytes and no I/Q
 file. Expect one frame, not five. The other four types
-didn't appear, so this was not a five-type resync (§9). It is still
-`state=0`, so `state=1` remains uncaptured.
+didn't appear, so this was not a five-type resync (§9). It was
+`state=0`; the `state=1` counterpart follows below.
+
+### Live capture, 2026-12-07: `chemical_low` `state=1` (board B)
+
+The chemical was not refilled after the E021 clear above. The next day,
+at 23:15:44, the outer unit raised E021 again on its own and sent one
+`chemical_low` frame with `state=1`. The bridge logged
+`Alarm Uponor-Clean1-c0234b chemical_low: 1`, and the I/Q file was kept
+(`-S known`, 868.05 MHz, 1000k). It is sample set `02` in the
+rtl_433_tests contribution. One file holds a heartbeat, its ACK, then the
+alarm frame and its ACK, about 110 ms in all. Message part of the alarm
+frame, verbatim (address and nRF905 CRC stripped, stale tail omitted):
+
+```
+0e cc 6e 4f 80 0d 6e c0 23 4b 02 20 01 75 47
+                              |  |  |  `---- app CRC = 0x7547 over [2..12]
+                              |  |  `-- state = 0x01 (active)
+                              |  `-- type = 0x20 (chemical_low)
+                              `-- N = 2
+```
+
+The app CRC recomputes to `0x7547` independently of the decoder. Only one
+frame was sent, not five, which fits the change-driven sender `FUN_e0e5`.
+Its timing fits the firmware's E021 rule (the chemical-pressure input is
+read once per cleaning cycle, E021 on the 2nd consecutive failure; static
+analysis, not yet confirmed on hardware), but the cycle count between the
+clear and the re-raise wasn't recorded.
 
 A reference implementation's exact output shape (JSON field names) is in the
 rtl_433 decoder itself — see §8.
 
 ## 7. Recipe: capturing a `state=1` frame (`device_fault`, `0x22`)
 
-Never captured live (§4). Rather than waiting for a real failure, force it —
+`device_fault` `state=1` has never been captured live (§4). Rather than waiting for a real failure, force it —
 the actuator self-test (`FUN_a138`/`FUN_c9e1` in the firmware, see
 [`eeprom-map.md`](eeprom-map.md#how-the-firmware-addresses-the-7-output-channels--traced-from-fun_a138))
 flags any output channel whose readback doesn't clear. It runs at every phase
@@ -302,7 +328,8 @@ equivalent (no C code needed) and capture recipes.
   [`ghidra/codes.md`](ghidra/codes.md) §4. It has never been captured or
   exercised on air. There is no authentication: write commands can stop
   the plant, drive outputs or re-pair the unit (cmd `0x80`).
-- `msg_state=1` has never been observed (§4, §7).
+- `msg_state=1` has been observed only for `chemical_low` (§6); the other
+  types' active frames are firmware-derived (§4, §7).
 - What a Test-button press released at `5` does on air. Observed once on
   board B, §6: it cleared a showing E021 and produced one `chemical_low`
   `state=0` frame. Released at `5` is the start of the 5–10 s test-cycle
