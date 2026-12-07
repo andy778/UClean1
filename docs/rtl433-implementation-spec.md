@@ -222,9 +222,11 @@ Expected decode for all four: `id` = the frame's `node_src` hex
 
 The first `chemical_low` frame decoded live, not reconstructed. The reference
 decoder (§8) ran against board B's link. E021 had been showing on the indoor
-panel, and the outer unit's green Test button was then pressed briefly. A
-hold under 5 s was requested, but the exact duration wasn't measured. One
-alarm frame followed, and E021 cleared from the panel:
+panel, and the outer unit's green Test button was then pressed and released
+when its display showed `5`. Per the manual that is the boundary of the
+5–10 s branch (test cycle, release at `S__5`), not a < 5 s press. Whether
+`S400` and the test cycle followed wasn't observed. One alarm frame
+followed, and E021 cleared from the panel:
 
 ```
 INFO:root:Alarm Uponor-Clean-1-c0234b chemical_low: 0
@@ -301,14 +303,16 @@ equivalent (no C code needed) and capture recipes.
   exercised on air. There is no authentication: write commands can stop
   the plant, drive outputs or re-pair the unit (cmd `0x80`).
 - `msg_state=1` has never been observed (§4, §7).
-- What a short Test-button press does on air. Observed once on board B, §6:
-  it cleared a showing E021 and produced one `chemical_low` `state=0` frame.
-  In static analysis, a caller of the hold-timer `FUN_a245` reaches `FUN_e603`
+- What a Test-button press released at `5` does on air. Observed once on
+  board B, §6: it cleared a showing E021 and produced one `chemical_low`
+  `state=0` frame. Released at `5` is the start of the 5–10 s test-cycle
+  branch per the manual, but whether `S400` followed wasn't observed. In
+  static analysis, a caller of the hold-timer `FUN_a245` reaches `FUN_e603`
   when the timer returns < 6. `FUN_e603` zeroes RAM `0x0150`–`0x0158` and then
-  calls `FUN_e427`, the five-type resync. Two points are unresolved: whether
-  that branch is the short press, and why only one frame (not five) was
-  seen. Don't use a short press as a non-destructive way to read alarm
-  state, because it cleared the alarm.
+  calls `FUN_e427`, the five-type resync. Three points are unresolved: which
+  branch a release at `5` takes, whether the `< 6` branch is the one taken,
+  and why only one frame (not five) was seen. Don't use the Test button as a
+  non-destructive way to read alarm state, because it cleared the alarm.
 - No TX has ever been attempted from a third-party implementation against
   the real panel — the config in §2 is correct per the firmware's own write,
   but "the panel accepts a frame built by someone else's TX chain" is

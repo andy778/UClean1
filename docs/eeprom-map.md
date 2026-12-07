@@ -198,11 +198,13 @@ Also reachable via the PlantCare app (`Test > Test cycle`).
 **Two other Test-button hold durations, same button:**
 - **< 5 seconds**: shows the current `PLANT STATUS` S-code (RAM
   `0x0613`/`0x0614`, formula below) on the display for 30 seconds, then
-  reverts to the *satsräknare*. **It also cleared a showing E021**
-  (chemical low). That was observed once on board B on 2026-12-06: the
-  indoor panel dropped E021, and the outer unit sent one `chemical_low`
-  `state=0` frame. The hold duration wasn't measured, and the mechanism isn't
-  traced; see [`rtl433-implementation-spec.md`](rtl433-implementation-spec.md)
+  reverts to the *satsräknare*.
+- **A press released at `5` cleared a showing E021** (chemical low).
+  That was observed once on board B on 2026-12-06: the indoor panel dropped
+  E021, and the outer unit sent one `chemical_low` `state=0` frame. `5` is
+  the boundary into the 5–10 s test-cycle branch above, but whether `S400`
+  followed wasn't observed, so which branch ran (and the mechanism) isn't
+  confirmed; see [`rtl433-implementation-spec.md`](rtl433-implementation-spec.md)
   §9. This clears the warning without fixing the cause, so refill the
   chemical anyway.
 - **10–14 seconds**: resets the sludge-emptying reminder (`E051`/code
