@@ -118,7 +118,7 @@ table gave cycle 3's "High water" index as `0x0B`; that byte is part of a
 `0x0BB8` duration field, and the real index is `0x02` (cycle 3's handler at
 `0xc719` only accepts phases 1–6).
 
-## 4. "Service device" — RF, no pairing, not IR: two solid leads, no capture yet
+## 4. "Service device" — RF, no pairing, not IR: command interface confirmed on air
 
 User confirms: no IR hardware on the PCB, the technician walked around a
 corner while using it (so it's RF, not line-of-sight), it talks to **any**
@@ -154,8 +154,12 @@ the handheld talks to any unit. Relevant commands:
 - cmd 11 `FF` → reset all alarms (sets `0x014A`, handler `0xd5d5`, write at `0xd5fc`).
 - cmd `0x80` → pair: stores the sender as partner with no further checks.
 
-There is no authentication. None of these have been captured or sent on air
-yet. Checked against the dump: the jump-table entries for cmds 2, 11 and 25,
+There is no authentication. **Read commands 3, 7, 8, 12 and 15 are confirmed
+on air** (board B, 2026-12-08): a HackRF sending from an unpaired, made-up
+sender ID got an ACK and a reply to each, and cmd 12's batch counter (1388)
+matched the display. Replies carry ctrl `0x0F` and are not ACKed. Frames and
+readings: [`../rtl433-implementation-spec.md`](../rtl433-implementation-spec.md) §6.
+No write command has been sent. Checked against the dump: the jump-table entries for cmds 2, 11 and 25,
 cmd 2's 1–25 index check, and that cmds 17 and 22 both point at a bare
 `ais #33; rts` (`0xda50`, no action, no reply).
 

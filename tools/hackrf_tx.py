@@ -12,8 +12,10 @@ in software, so a HackRF (or any TX SDR) can stand in for the radio chip:
   a live capture of the outer unit (board B, 2026-12-07).
 - Payload and both CRCs as in docs/rtl433-implementation-spec.md §2-§3.
 
-The command set comes from the firmware dispatcher (FUN_d07a, static analysis,
-not yet confirmed on air). Only read commands are built by name. Anything else
+The command set comes from the firmware dispatcher (FUN_d07a). Commands 3, 7,
+8, 12 and 15 are confirmed on air (board B, 2026-12-08, spec §6); the rest are
+static analysis. The unit needed -x 30 to be reached from indoors; -x 10 was
+too weak. Only read commands are built by name. Anything else
 needs --body plus --unsafe, because the radio has no authentication and write
 commands can stop the plant, drive outputs, zero counters or re-pair the unit.
 
@@ -178,7 +180,7 @@ def main():
     write_iq(out, modulate(chips, args.fs, args.offset, 100), args.fs, unsigned=False)
     centre = CARRIER - args.offset
     print(f"wrote {out}; send it with:")
-    print(f"  hackrf_transfer -t {out} -f {centre} -s {args.fs} -x 10")
+    print(f"  hackrf_transfer -t {out} -f {centre} -s {args.fs} -x 30")
 
     if args.cu8:
         # rtl_433 convention for this decoder: -f 868.05M -s 1000k, signal +150 kHz

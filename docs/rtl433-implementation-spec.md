@@ -31,8 +31,9 @@ a live capture of the outer unit (board B, 2026-12-07, demodulated offline;
 
 [`tools/hackrf_tx.py`](../tools/hackrf_tx.py) builds frames this way as
 HackRF TX files. Its output decodes with the reference decoder, and the
-preamble and polarity match the capture when demodulated the same way. It has
-**not yet been sent on air**, so whether the unit accepts it is open (§9).
+preamble and polarity match the capture when demodulated the same way. The
+outer unit accepts these frames and answers them (**hardware-confirmed**,
+board B, 2026-12-08 — §6).
 
 ## 2. Frame format
 
@@ -83,16 +84,17 @@ implementation should have the unit's range.
 offset      len  field     meaning
 0           1    hdr_len   12 + N (N = body length below) — counts tag … app CRC
 1..2        2    tag       constant CC 6E
-3           1    ctrl      bits 7–6 type (0x40 message, 0x80 ACK), bits 5–4 extra-byte count (always 0), bits 3–0 = 1111 on TX
+3           1    ctrl      bits 7–6 type (0x40 message, 0x80 ACK, 0x00 command reply), bits 5–4 extra-byte count (always 0), bits 3–0 = 1111 on TX
 4..6        3    node_dst  recipient's node ID
 7..9        3    node_src  sender's node ID
-10          1    N         message-body length (0, 1, or 2 in all observed traffic)
+10          1    N         message-body length (0–2 in unsolicited traffic, up to 8 in command replies, §6)
 11..10+N         body      see §4
 11+N..12+N  2    app_crc   CRC-16/CCITT-FALSE over payload[2 .. 10+N], big-endian
 13+N..31         stale     not sent by U2, NOT data — see below
 ```
 
-So the outer unit's messages carry ctrl `0x4F` and ACKs carry `0x8F`.
+So the outer unit's messages carry ctrl `0x4F` and ACKs carry `0x8F`. Its
+replies to radio commands carry `0x0F` and are not ACKed (§6, 2026-12-08).
 
 **Validation** — gate on all three:
 1. The nRF905 CRC (§2).
@@ -322,6 +324,48 @@ contribution. Two things follow:
   power cycle `state=0` means "re-initialised", not "condition fixed": the
   alarm comes back only when the firmware re-detects it.
 
+### Live exchange, 2026-12-08: first commands sent to the unit (board B)
+
+A HackRF sent read commands built by [`tools/hackrf_tx.py`](../tools/hackrf_tx.py)
+to the outer unit (`c0234b`) from a made-up sender ID `5a5a01`, never paired.
+The unit answered every command that reached it. This is the first on-air
+confirmation of the command interface (§9, [`ghidra/codes.md`](ghidra/codes.md) §4).
+
+Command sent (`status`, cmd 3; the others differ only in the body byte and
+app CRC, see the tool):
+
+    0dcc6e4fc0234b5a5a0101033aae
+
+Replies, message parts (up to the app CRC), all verbatim, both CRCs pass:
+
+| Command | Reply message part | Body | Reading |
+| --- | --- | --- | --- |
+| any (ACK first) | `0ccc6e8f5a5a01c0234b004f79` | — | ACK to the sender ID |
+| 3 status | `14cc6e0f5a5a01c0234b08420102010000017ddd3c` | `42 01 02 01 0000017d` | per firmware: service `1`, cycle `2`, phase `1`, 381 s in phase — field order **not yet checked** against the display S-code |
+| 12 batches | `11cc6e0f5a5a01c0234b0545056c001621b5` | `45 056c 0016` | batch counter **1388 — matches the display *satsräknare*** (hardware-confirmed); 22 batches run with E021 active |
+| 7 inputs | `0ecc6e0f5a5a01c0234b0243002087` | `43 00` | no J4 input active (chemical pressure is only present while dosing) |
+| 8 outputs | `0ecc6e0f5a5a01c0234b0244218d53` | `44 21` | compressor + MV5 on (aeration outputs) |
+| 15 sludge | `11cc6e0f5a5a01c0234b0546007f03206ad7` | `46 007f 0320` | sludge counter 127, limit 800 |
+
+What this settles (**hardware-confirmed**, one unit):
+
+- The unit accepts a command from any sender ID addressed to it and replies
+  to that ID. No pairing is involved.
+- It ACKs the command (ctrl `0x8F`), then sends the reply. Both come within
+  ~0.3 s of the command.
+- Replies carry ctrl `0x0F`: type bits `00`, not `0x40`. The unit asks for no
+  ACK and sends each reply once; nothing was retried although the HackRF never
+  ACKed.
+- Multi-byte values are big-endian (`05 6c` = 1388).
+- The SDR frame format in §1 (preamble, polarity, deviation) is accepted by
+  the unit's nRF905.
+
+Practical notes: the HackRF needed `-x 30` (no amp) to reach the tank; at
+`-x 10` the frame decoded locally but the unit never answered. rtl_433 next to
+the HackRF misses some exchanges, because the strong local signal upsets the
+slicer within the same capture; the frames above were demodulated offline
+from the saved I/Q.
+
 A reference implementation's exact output shape (JSON field names) is in the
 rtl_433 decoder itself — see §8.
 
@@ -378,13 +422,13 @@ equivalent (no C code needed) and capture recipes.
   counters, pairing, test modes) has been recovered statically from the
   command dispatcher (`FUN_d07a`, jump table `0xd0da`) — see
   [#113](https://github.com/andy778/UClean1/issues/113) §3–§4 and
-  [`ghidra/codes.md`](ghidra/codes.md) §4. It has never been captured or
-  exercised on air. There is no authentication: write commands can stop
-  the plant, drive outputs or re-pair the unit (cmd `0x80`). Firmware
-  accepts a message from any sender ID addressed to the unit, and the reply
-  goes to that sender (`FUN_caee`, `FUN_d07a`; static analysis). An SDR
-  transmitter for the read commands is in
-  [`tools/hackrf_tx.py`](../tools/hackrf_tx.py), untested on air.
+  [`ghidra/codes.md`](ghidra/codes.md) §4. Read commands 3, 7, 8, 12 and 15
+  are **confirmed on air** (§6, 2026-12-08): any sender ID gets an answer,
+  and cmd 12's batch counter matches the display. Still open: the cmd 3
+  field order (cycle vs phase, checked against the display S-code), the
+  other read commands, and everything that writes. There is no
+  authentication: write commands can stop the plant, drive outputs or
+  re-pair the unit (cmd `0x80`) — none have been sent.
 - `msg_state=1` has been observed only for `chemical_low` (§6). All five
   types are confirmed with `state=0`; the other types' active frames are
   firmware-derived (§4, §7).
