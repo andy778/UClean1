@@ -19,6 +19,21 @@ doc with the firmware/capture citation wins; file an issue.
 | Line coding | Manchester on air | **PHY effect only** — neither the 8051 nor the MC9S08 firmware does Manchester in software. Do not implement software Manchester encoding on the TX side; the nRF905 hardware does it. |
 | Modulation | FSK (nRF905 ShockBurst) | nRF9E5 datasheet |
 
+For an SDR transmitter (no nRF905), the bit-level details below were read off
+a live capture of the outer unit (board B, 2026-12-07, demodulated offline;
+**capture-confirmed**, one unit):
+
+- Deviation about ±55 kHz around the carrier (nRF905 nominal ±50 kHz).
+- Manchester polarity: data bit 1 = chips (low, high) in frequency, bit 0 =
+  (high, low).
+- Before the address: ~300 µs of steady low tone, then the 10 preamble bits
+  `1111110101`, then `EA EA EA EA`.
+
+[`tools/hackrf_tx.py`](../tools/hackrf_tx.py) builds frames this way as
+HackRF TX files. Its output decodes with the reference decoder, and the
+preamble and polarity match the capture when demodulated the same way. It has
+**not yet been sent on air**, so whether the unit accepts it is open (§9).
+
 ## 2. Frame format
 
 ```
@@ -365,7 +380,11 @@ equivalent (no C code needed) and capture recipes.
   [#113](https://github.com/andy778/UClean1/issues/113) §3–§4 and
   [`ghidra/codes.md`](ghidra/codes.md) §4. It has never been captured or
   exercised on air. There is no authentication: write commands can stop
-  the plant, drive outputs or re-pair the unit (cmd `0x80`).
+  the plant, drive outputs or re-pair the unit (cmd `0x80`). Firmware
+  accepts a message from any sender ID addressed to the unit, and the reply
+  goes to that sender (`FUN_caee`, `FUN_d07a`; static analysis). An SDR
+  transmitter for the read commands is in
+  [`tools/hackrf_tx.py`](../tools/hackrf_tx.py), untested on air.
 - `msg_state=1` has been observed only for `chemical_low` (§6). All five
   types are confirmed with `state=0`; the other types' active frames are
   firmware-derived (§4, §7).
