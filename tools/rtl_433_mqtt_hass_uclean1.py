@@ -17,6 +17,11 @@
 # with one binary_sensor per type and no expire_after. Link health is a
 # separate connectivity binary_sensor fed by every frame from the node
 # (heartbeat ~62 s), which turns off -x seconds after the last one.
+#
+# Counters (cycle counter, sludge counter/limit) only arrive as replies to
+# radio read commands, so they are republished retained under
+# <device topic>/counter/<field>, one sensor each. The read commands
+# themselves (msg_name get_*) are ignored rather than becoming a device.
 
 from __future__ import print_function
 from __future__ import with_statement
@@ -99,6 +104,16 @@ ALARM_TYPES = {
     "gsm_fault":       ("Uponor GSM Fault",       "E012"),
 }
 
+# Counters the unit only reports when asked over the radio (read commands,
+# e.g. tools/hackrf_tx.py batches / sludge). Republished retained, like the
+# alarms, because a reply may come hours apart.
+COUNTERS = {
+    "batch_count":  ("Uponor Cycle Counter",     "mdi:counter",       None),
+    "batch_e021":   ("Uponor Cycles With E021",  "mdi:counter",       "diagnostic"),
+    "sludge_count": ("Uponor Sludge Counter",    "mdi:delete-variant", None),
+    "sludge_limit": ("Uponor Sludge Limit",      "mdi:delete-variant", "diagnostic"),
+}
+
 # Retained discovery config of the old single "Uponor Alarm Active" entity
 # (object suffix "fault"); cleared once per device so it doesn't linger.
 LEGACY_OBJECT_SUFFIXES = [("binary_sensor", "fault")]
@@ -121,6 +136,24 @@ def alarm_mapping(name):
             "payload_on": "1",
             "payload_off": "0",
         },
+    }
+
+
+def counter_mapping(key):
+    """Discovery mapping for one polled counter sensor."""
+    label, icon, category = COUNTERS[key]
+    config = {
+        "name": label,
+        "icon": icon,
+        "state_class": "total_increasing" if key != "sludge_limit" else "measurement",
+    }
+    if category:
+        config["entity_category"] = category
+    return {
+        "device_type": "sensor",
+        "object_suffix": key,
+        "no_expire": True,
+        "config": config,
     }
 
 
@@ -271,6 +304,12 @@ def bridge_event_to_hass(mqttc, topic_prefix, data):
 
     model = sanitize(data["model"])
 
+    # Our own read commands (sent with a TX SDR from a made-up node ID) are
+    # decoded too; they are not a device, so don't create one for them.
+    name = str(data.get("msg_name", ""))
+    if data.get("role") == "message" and (name.startswith("get_") or name == "command"):
+        return
+
     skipped_keys = []
     published_keys = []
 
@@ -293,7 +332,7 @@ def bridge_event_to_hass(mqttc, topic_prefix, data):
             if publish_config(mqttc, topic, model, device_id, mappings[key], key):
                 published_keys.append(key)
         else:
-            if key not in SKIP_KEYS:
+            if key not in SKIP_KEYS and key not in COUNTERS:
                 skipped_keys.append(key)
 
     if published_keys:
@@ -305,6 +344,7 @@ def bridge_event_to_hass(mqttc, topic_prefix, data):
     clear_legacy_entities(mqttc, device_id)
     bridge_link(mqttc, base_topic, model, device_id)
     bridge_alarm(mqttc, base_topic, model, device_id, data)
+    bridge_counters(mqttc, base_topic, model, device_id, data)
 
 
 def clear_legacy_entities(mqttc, device_id):
@@ -350,6 +390,18 @@ def bridge_alarm(mqttc, base_topic, model, device_id, data):
         # current state across HA and bridge restarts.
         mqttc.publish("/".join([base_topic, "alarm", name]), state, retain=True)
         logging.info("Alarm %s %s: %s" % (device_id, name, state))
+
+
+def bridge_counters(mqttc, base_topic, model, device_id, data):
+    """Republish a command reply's counters to retained topics."""
+    if data.get("role") != "reply":
+        return
+    for key in COUNTERS:
+        if key in data:
+            topic = "/".join([base_topic, "counter", key])
+            publish_config(mqttc, topic, model, device_id, counter_mapping(key), key)
+            mqttc.publish(topic, str(data[key]), retain=True)
+            logging.info("Counter %s %s: %s" % (device_id, key, data[key]))
 
 
 def rtl_433_bridge():
