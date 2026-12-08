@@ -130,6 +130,10 @@ sent; that needs a TX-capable radio.)
   wording implying otherwise. Only `heartbeat` (`0x24`) is on solid footing
   here; treat `0x20`/`0x21`/`0x22` as "decoder confirmed correct against at
   most one real frame, not three," and `0x23`/`0x26` as unconfirmed on air.
+  **Resolved 2026-12-08:** a new, kept boot-burst capture has all five types
+  with `state=0`, and every alarm frame in one burst shares the same stale
+  tail, so the identical tails were never evidence of editing. All five
+  type numbers are now confirmed on air (spec §4, §6).
 - One `state=1` frame has been recorded: `chemical_low`, 2026-12-07
   (spec §6). For the other types the state byte's meaning is still
   firmware-derived, not observed. The recipe below forces a `device_fault`.
@@ -160,8 +164,8 @@ the condition it looks for:
    should broadcast as `msg_type=0x22`, `msg_state=1`, labelled
    `device_fault`.
 5. Power off, reconnect the actuator, power on, and confirm the panel returns
-   to `E000` / all-clear (which should also yield a `state=0` frame — the
-   clear transition, also never yet captured).
+   to `E000` / all-clear (the boot burst sends `device_fault` `state=0`,
+   as every boot does).
 
 Expect this to also raise `E045` on the display and, if configured, send an
 SMS — it is a real fault as far as the unit is concerned, just an induced one.
@@ -309,7 +313,8 @@ useful to report back — see "What's still open" above for the full picture:
   state byte's meaning is derived from firmware. The "Recipe: capturing a `state=1` frame" above describes
   one way to force one (disconnecting an actuator before power-up); a real
   fault triggering it naturally is just as valuable, maybe more.
-- **A `0x26` (`gsm_fault`) frame**, of any state. Not seen on air at all yet.
+- **A `0x26` (`gsm_fault`) frame with `state=1`.** Seen on air only as clear
+  (boot burst, spec §6).
 - Whether the decoder still decodes correctly on a unit other than this
   project's board B — different firmware/radio revisions could, in
   principle, behave differently (see the "Two boards" note in

@@ -137,11 +137,11 @@ as clear at boot.
 
 | Type | Name | Driven by (RAM alarm record) | Display codes | On-air confirmation |
 | --- | --- | --- | --- | --- |
-| `0x20` | chemical_low | `0x06FF` | E021 | **confirmed on air, `state=0` and `state=1`** — live decodes, §6 |
-| `0x21` | high_water | `0x0707`, `0x070F`, `0x075B` (OR) | E031, E032, E033 | unconfirmed — see §6 note |
-| `0x22` | device_fault | `0x0717 + 8·i` (i = 0–5), `0x0747` (OR) | E040–E045, E047 | unconfirmed — see §6 note |
-| `0x23` | sludge_reminder | `0x074F` | E051 | **never captured on air** |
-| `0x26` | gsm_fault | `0x0757` | E012 | **never captured on air** |
+| `0x20` | chemical_low | `0x06FF` | E021 | **confirmed on air, `state=0` and `state=1`** — §6 |
+| `0x21` | high_water | `0x0707`, `0x070F`, `0x075B` (OR) | E031, E032, E033 | **confirmed on air, `state=0`** — boot burst, §6 |
+| `0x22` | device_fault | `0x0717 + 8·i` (i = 0–5), `0x0747` (OR) | E040–E045, E047 | **confirmed on air, `state=0`** — boot burst, §6 |
+| `0x23` | sludge_reminder | `0x074F` | E051 | **confirmed on air, `state=0`** — boot burst, §6 |
+| `0x26` | gsm_fault | `0x0757` | E012 | **confirmed on air, `state=0`** — boot burst, §6 |
 
 E011 (no radio connection) is never sent, and there is no separate status/OK
 type. An earlier version of this spec had these names shifted (`0x20`
@@ -174,20 +174,16 @@ context in [`rtl433-decoder.md`](rtl433-decoder.md). Bytes below are
 `address + payload`, i.e. what a decoder sees after address-sync, before the
 CRC trailer.
 
-**Caveat, added 2026-11-04:** `heartbeat` is a genuine captured frame. The
-other three are not independently trustworthy as captures — their trailing
-"stale, not data" bytes are byte-for-byte identical
-(`bd3ff2f4baabde5fbfd17fbff72fff6fef`), which real independently-captured
-radio frames shouldn't produce, and the original capture no longer exists to
-re-verify against. The likely explanation: one real frame was captured and
-the other two were produced by editing its `type`/`state` bytes and
-recomputing the CRC — but which of the three (if any) is the real one is
-now unknown. Treat the header layout and CRC algorithm as confirmed (the
-heartbeat frame alone establishes those); treat the specific `type`/`state`
-values in `chemical_low`, `high_water`, and `device_fault` as
-structurally-correct illustrations only, not independent on-air
-confirmation of any one of those three type values. There is no vector at
-all for `sludge_reminder` (`0x23`) — it has never been captured on air.
+**Caveat, added 2026-11-04, resolved 2026-12-08:** the 2026-11-04 caveat
+doubted the three alarm vectors because their trailing "stale, not data"
+bytes are byte-for-byte identical, and suspected two of them were edited
+copies. A new boot-burst capture on 2026-12-08 (board B, kept as I/Q) shows
+that is normal: every alarm frame in one burst carries the same stale tail
+(`bd3ff2f4b8abfc5fbfdd77fff7afff6fef` that day). And the message parts of
+all three vectors (`chemical_low`, `high_water`, `device_fault`, up to the
+app CRC) match that capture byte for byte. So the vectors below are
+consistent with genuine on-air frames; the tail differs from the 2026-12-08
+capture by a few bits, as stale buffer contents do between days.
 
 ```
 heartbeat:     eaeaeaea 0dcc6e4f800d6ec0234b0124b9c635bd3ff2f4b8abdc5effd177bff72fff6fef
@@ -197,6 +193,16 @@ device_fault:  eaeaeaea 0ecc6e4f800d6ec0234b0222000304bd3ff2f4baabde5fbfd17fbff7
 ```
 
 Application CRCs: `b9 c6`, `65 66`, `56 57`, `03 04`.
+
+The other two types, from the 2026-12-08 boot burst (`address + payload`,
+verbatim; that day's stale tail):
+
+```
+sludge_reminder: eaeaeaea 0ecc6e4f800d6ec0234b0223003035bd3ff2f4b8abfc5fbfdd77fff7afff6fef
+gsm_fault:       eaeaeaea 0ecc6e4f800d6ec0234b022600cfc0bd3ff2f4b8abfc5fbfdd77fff7afff6fef
+```
+
+Application CRCs: `30 35`, `cf c0`.
 
 Decode of the `chemical_low` frame, byte by byte:
 
@@ -286,6 +292,21 @@ was decoded and kept (`-S known`). Observed on air:
   that starts with the alarm state unknown stays unknown until an alarm
   changes or the outer unit boots (`FUN_e372`).
 
+### Live capture, 2026-12-08: boot burst after an outer-unit power cycle (board B)
+
+At 08:13:52, after the outer unit was power-cycled, it sent all five alarm
+types with `state=0`, in type order `0x20`, `0x21`, `0x22`, `0x23`, `0x26`,
+each ACKed by the panel, with a heartbeat + ACK before and after (`FUN_e372`).
+The I/Q file was kept; it is sample set `03` in the rtl_433_tests
+contribution. Two things follow:
+
+- `sludge_reminder` (`0x23`) and `gsm_fault` (`0x26`) are confirmed on air
+  for the first time, and all five type numbers now match the §4 mapping.
+- The boot burst sends `chemical_low` as clear even though E021 had been
+  active since 2026-12-07 and the chemical was not refilled. So after a
+  power cycle `state=0` means "re-initialised", not "condition fixed": the
+  alarm comes back only when the firmware re-detects it.
+
 A reference implementation's exact output shape (JSON field names) is in the
 rtl_433 decoder itself — see §8.
 
@@ -345,8 +366,9 @@ equivalent (no C code needed) and capture recipes.
   [`ghidra/codes.md`](ghidra/codes.md) §4. It has never been captured or
   exercised on air. There is no authentication: write commands can stop
   the plant, drive outputs or re-pair the unit (cmd `0x80`).
-- `msg_state=1` has been observed only for `chemical_low` (§6); the other
-  types' active frames are firmware-derived (§4, §7).
+- `msg_state=1` has been observed only for `chemical_low` (§6). All five
+  types are confirmed with `state=0`; the other types' active frames are
+  firmware-derived (§4, §7).
 - What a Test-button press released at `5` does on air. Observed once on
   board B, §6: it cleared a showing E021 and produced one `chemical_low`
   `state=0` frame. Released at `5` is the start of the 5–10 s test-cycle

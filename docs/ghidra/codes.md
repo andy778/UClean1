@@ -23,8 +23,8 @@ the older shifted set — see the spec §8.
 #define UCLEAN1_MSG_HEARTBEAT       0x24  // heartbeat opcode, not an alarm type
 ```
 
-Seen on air (boot-burst capture 2026-07-06): `0x20`/`0x21`/`0x22`/`0x23`
-all with `state=0`; `0x26` not yet seen.
+Seen on air: all five with `state=0` (boot burst, 2026-12-08, kept as
+I/Q) and `0x20` with `state=1` (2026-12-07). See the spec §6.
 
 ## 2. Alarm code byte (14 values) — from the dump and the RAM record templates
 
