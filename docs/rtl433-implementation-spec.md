@@ -125,7 +125,7 @@ every unit that has ever shipped and is useless for distinguishing devices.
 | N | Body | Meaning |
 | --- | --- | --- |
 | 0 | *(none)* | ACK — used on `0x80` frames |
-| 1 | `24` | heartbeat, sent to the partner every ~62 s (`FUN_dbb3`) |
+| 1 | `24` | heartbeat, sent to the partner every ~62 s (`FUN_dbb3`); retried when not ACKed, §6 |
 | 2 | `[type, state]` | alarm. `state`: `0`=clear, `1`=active |
 
 ### Alarm `type` byte (5 values)
@@ -269,6 +269,23 @@ read once per cleaning cycle, E021 on the 2nd consecutive failure; static
 analysis, not yet confirmed on hardware), but the cycle count between the
 clear and the re-raise wasn't recorded.
 
+### Live observation, 2026-12-07/08: indoor panel unplugged (board B)
+
+The indoor panel was unplugged from about 23:25 to 07:24 while every frame
+was decoded and kept (`-S known`). Observed on air:
+
+- **Retries without an ACK.** The last ACKed heartbeat was 23:24:28. From
+  23:25:30 the outer unit sent each heartbeat as a burst of 5 frames about
+  1 s apart (23:25:30, :31, :32, :33, :34), then the next burst about 62 s
+  later (23:26:32 …), for the whole night. With an ACK it sends one frame.
+  Whether alarm frames are retried the same way hasn't been observed.
+- **No alarm traffic either way.** No alarm frame was sent while the panel
+  was gone, and none when it returned. The first ACK came at 07:24:54; in
+  the following 25 min only heartbeats and ACKs were seen. So a returning
+  panel doesn't trigger the five-type resync (`FUN_e427`), and a receiver
+  that starts with the alarm state unknown stays unknown until an alarm
+  changes or the outer unit boots (`FUN_e372`).
+
 A reference implementation's exact output shape (JSON field names) is in the
 rtl_433 decoder itself — see §8.
 
@@ -340,6 +357,9 @@ equivalent (no C code needed) and capture recipes.
   branch a release at `5` takes, whether the `< 6` branch is the one taken,
   and why only one frame (not five) was seen. Don't use the Test button as a
   non-destructive way to read alarm state, because it cleared the alarm.
+- What triggers the five-type resync `FUN_e427` in normal operation. A
+  panel returning after 8 h unplugged doesn't (§6). Whether alarm frames are
+  retried like heartbeats when not ACKed is also unobserved.
 - No TX has ever been attempted from a third-party implementation against
   the real panel — the config in §2 is correct per the firmware's own write,
   but "the panel accepts a frame built by someone else's TX chain" is
