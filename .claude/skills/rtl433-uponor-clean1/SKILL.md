@@ -14,8 +14,8 @@ can't cite, and don't remove a caveat because it's inconvenient.
 
 Read **[`docs/rtl433-implementation-spec.md`](../../docs/rtl433-implementation-spec.md)**
 first. It's self-contained — physical layer, frame format, byte-exact payload
-map, test vectors, and the recipe for forcing a never-yet-captured `state=1`
-frame. Don't re-derive the protocol from the narrative research docs
+map, test vectors, and the recipe for forcing a `device_fault` `state=1`
+frame (only `chemical_low` has been captured active). Don't re-derive the protocol from the narrative research docs
 (`docs/ghidra/`, `docs/rtl433-decoder.md`, etc.) — those are provenance for
 the spec, not a second source of truth. If you find the spec and a research
 doc disagree, that's a bug in one of them — flag it, don't silently pick one.
@@ -25,8 +25,8 @@ doc disagree, that's a bug in one of them — flag it, don't silently pick one.
 The decoder is **not in this repo**. It's in a fork:
 [andy778/rtl_433, branch `feat-uponor-clean1`](https://github.com/andy778/rtl_433/blob/feat-uponor-clean1/src/devices/uponor_clean1.c),
 a fork of upstream [merbanan/rtl_433](https://github.com/merbanan/rtl_433) —
-not yet upstreamed (no `state=1` frame or `0x26` frame has been seen on air
-yet). The spec §3–§4 corrections are in the decoder since
+not yet upstreamed (all five types seen on air as clear; only `chemical_low`
+seen active). The spec §3–§4 corrections are in the decoder since
 [andy778/rtl_433#5](https://github.com/andy778/rtl_433/pull/5). Clone/work in
 that repo for decoder changes; this repo (`UClean1`) is where the protocol
 research and spec live.

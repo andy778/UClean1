@@ -125,7 +125,7 @@ every unit that has ever shipped and is useless for distinguishing devices.
 | N | Body | Meaning |
 | --- | --- | --- |
 | 0 | *(none)* | ACK — used on `0x80` frames |
-| 1 | `24` | heartbeat, sent to the partner every ~62 s (`FUN_dbb3`) |
+| 1 | `24` | heartbeat, sent to the partner every ~62 s (`FUN_dbb3`); retried when not ACKed, §6 |
 | 2 | `[type, state]` | alarm. `state`: `0`=clear, `1`=active |
 
 ### Alarm `type` byte (5 values)
@@ -137,11 +137,11 @@ as clear at boot.
 
 | Type | Name | Driven by (RAM alarm record) | Display codes | On-air confirmation |
 | --- | --- | --- | --- | --- |
-| `0x20` | chemical_low | `0x06FF` | E021 | **confirmed on air, `state=0` only** — live decode, §6 |
-| `0x21` | high_water | `0x0707`, `0x070F`, `0x075B` (OR) | E031, E032, E033 | unconfirmed — see §6 note |
-| `0x22` | device_fault | `0x0717 + 8·i` (i = 0–5), `0x0747` (OR) | E040–E045, E047 | unconfirmed — see §6 note |
-| `0x23` | sludge_reminder | `0x074F` | E051 | **never captured on air** |
-| `0x26` | gsm_fault | `0x0757` | E012 | **never captured on air** |
+| `0x20` | chemical_low | `0x06FF` | E021 | **confirmed on air, `state=0` and `state=1`** — §6 |
+| `0x21` | high_water | `0x0707`, `0x070F`, `0x075B` (OR) | E031, E032, E033 | **confirmed on air, `state=0`** — boot burst, §6 |
+| `0x22` | device_fault | `0x0717 + 8·i` (i = 0–5), `0x0747` (OR) | E040–E045, E047 | **confirmed on air, `state=0`** — boot burst, §6 |
+| `0x23` | sludge_reminder | `0x074F` | E051 | **confirmed on air, `state=0`** — boot burst, §6 |
+| `0x26` | gsm_fault | `0x0757` | E012 | **confirmed on air, `state=0`** — boot burst, §6 |
 
 E011 (no radio connection) is never sent, and there is no separate status/OK
 type. An earlier version of this spec had these names shifted (`0x20`
@@ -150,9 +150,9 @@ all-clear boot burst could not tell the two mappings apart, because it only
 shows which type numbers exist. The record templates settle it: `0x06FE`
 holds code `0x15` (E021, `0xbe20`) and `0x0756` holds `0x0C` (E012, `0xbe93`).
 
-No `state=1` (active-fault) frame of any type has ever been captured. Treat
-the `state` field's exact bit semantics as firmware-derived, not
-empirically verified, until §7's recipe is run.
+One `state=1` (active) frame has been captured: `chemical_low`, §6. It
+matches the firmware reading (`state` byte `0x01` = active). For the other
+types, `state=1` is still firmware-derived only.
 
 Cross-reference to the EEPROM/display E-code numbering (a related but
 *different* numbering space — do not conflate) is in
@@ -174,20 +174,16 @@ context in [`rtl433-decoder.md`](rtl433-decoder.md). Bytes below are
 `address + payload`, i.e. what a decoder sees after address-sync, before the
 CRC trailer.
 
-**Caveat, added 2026-11-04:** `heartbeat` is a genuine captured frame. The
-other three are not independently trustworthy as captures — their trailing
-"stale, not data" bytes are byte-for-byte identical
-(`bd3ff2f4baabde5fbfd17fbff72fff6fef`), which real independently-captured
-radio frames shouldn't produce, and the original capture no longer exists to
-re-verify against. The likely explanation: one real frame was captured and
-the other two were produced by editing its `type`/`state` bytes and
-recomputing the CRC — but which of the three (if any) is the real one is
-now unknown. Treat the header layout and CRC algorithm as confirmed (the
-heartbeat frame alone establishes those); treat the specific `type`/`state`
-values in `chemical_low`, `high_water`, and `device_fault` as
-structurally-correct illustrations only, not independent on-air
-confirmation of any one of those three type values. There is no vector at
-all for `sludge_reminder` (`0x23`) — it has never been captured on air.
+**Caveat, added 2026-11-04, resolved 2026-12-08:** the 2026-11-04 caveat
+doubted the three alarm vectors because their trailing "stale, not data"
+bytes are byte-for-byte identical, and suspected two of them were edited
+copies. A new boot-burst capture on 2026-12-08 (board B, kept as I/Q) shows
+that is normal: every alarm frame in one burst carries the same stale tail
+(`bd3ff2f4b8abfc5fbfdd77fff7afff6fef` that day). And the message parts of
+all three vectors (`chemical_low`, `high_water`, `device_fault`, up to the
+app CRC) match that capture byte for byte. So the vectors below are
+consistent with genuine on-air frames; the tail differs from the 2026-12-08
+capture by a few bits, as stale buffer contents do between days.
 
 ```
 heartbeat:     eaeaeaea 0dcc6e4f800d6ec0234b0124b9c635bd3ff2f4b8abdc5effd177bff72fff6fef
@@ -197,6 +193,16 @@ device_fault:  eaeaeaea 0ecc6e4f800d6ec0234b0222000304bd3ff2f4baabde5fbfd17fbff7
 ```
 
 Application CRCs: `b9 c6`, `65 66`, `56 57`, `03 04`.
+
+The other two types, from the 2026-12-08 boot burst (`address + payload`,
+verbatim; that day's stale tail):
+
+```
+sludge_reminder: eaeaeaea 0ecc6e4f800d6ec0234b0223003035bd3ff2f4b8abfc5fbfdd77fff7afff6fef
+gsm_fault:       eaeaeaea 0ecc6e4f800d6ec0234b022600cfc0bd3ff2f4b8abfc5fbfdd77fff7afff6fef
+```
+
+Application CRCs: `30 35`, `cf c0`.
 
 Decode of the `chemical_low` frame, byte by byte:
 
@@ -222,9 +228,11 @@ Expected decode for all four: `id` = the frame's `node_src` hex
 
 The first `chemical_low` frame decoded live, not reconstructed. The reference
 decoder (§8) ran against board B's link. E021 had been showing on the indoor
-panel, and the outer unit's green Test button was then pressed briefly. A
-hold under 5 s was requested, but the exact duration wasn't measured. One
-alarm frame followed, and E021 cleared from the panel:
+panel, and the outer unit's green Test button was then pressed and released
+when its display showed `5`. Per the manual that is the boundary of the
+5–10 s branch (test cycle, release at `S__5`), not a < 5 s press. Whether
+`S400` and the test cycle followed wasn't observed. One alarm frame
+followed, and E021 cleared from the panel:
 
 ```
 INFO:root:Alarm Uponor-Clean-1-c0234b chemical_low: 0
@@ -238,15 +246,73 @@ rule). The bridge writes it only for a
 is a real on-air `type=0x20` frame, and its name agrees with the §4 mapping.
 Nothing more was kept: there is no full JSON record, no raw bytes and no I/Q
 file. Expect one frame, not five. The other four types
-didn't appear, so this was not a five-type resync (§9). It is still
-`state=0`, so `state=1` remains uncaptured.
+didn't appear, so this was not a five-type resync (§9). It was
+`state=0`; the `state=1` counterpart follows below.
+
+### Live capture, 2026-12-07: `chemical_low` `state=1` (board B)
+
+The chemical was not refilled after the E021 clear above. The next day,
+at 23:15:44, the outer unit raised E021 again on its own and sent one
+`chemical_low` frame with `state=1`. The bridge logged
+`Alarm Uponor-Clean1-c0234b chemical_low: 1`, and the I/Q file was kept
+(`-S known`, 868.05 MHz, 1000k). It is sample set `02` in the
+rtl_433_tests contribution. One file holds a heartbeat, its ACK, then the
+alarm frame and its ACK, about 110 ms in all. Message part of the alarm
+frame, verbatim (address and nRF905 CRC stripped, stale tail omitted):
+
+```
+0e cc 6e 4f 80 0d 6e c0 23 4b 02 20 01 75 47
+                              |  |  |  `---- app CRC = 0x7547 over [2..12]
+                              |  |  `-- state = 0x01 (active)
+                              |  `-- type = 0x20 (chemical_low)
+                              `-- N = 2
+```
+
+The app CRC recomputes to `0x7547` independently of the decoder. Only one
+frame was sent, not five, which fits the change-driven sender `FUN_e0e5`.
+Its timing fits the firmware's E021 rule (the chemical-pressure input is
+read once per cleaning cycle, E021 on the 2nd consecutive failure; static
+analysis, not yet confirmed on hardware), but the cycle count between the
+clear and the re-raise wasn't recorded.
+
+### Live observation, 2026-12-07/08: indoor panel unplugged (board B)
+
+The indoor panel was unplugged from about 23:25 to 07:24 while every frame
+was decoded and kept (`-S known`). Observed on air:
+
+- **Retries without an ACK.** The last ACKed heartbeat was 23:24:28. From
+  23:25:30 the outer unit sent each heartbeat as a burst of 5 frames about
+  1 s apart (23:25:30, :31, :32, :33, :34), then the next burst about 62 s
+  later (23:26:32 …), for the whole night. With an ACK it sends one frame.
+  Whether alarm frames are retried the same way hasn't been observed.
+- **No alarm traffic either way.** No alarm frame was sent while the panel
+  was gone, and none when it returned. The first ACK came at 07:24:54; in
+  the following 25 min only heartbeats and ACKs were seen. So a returning
+  panel doesn't trigger the five-type resync (`FUN_e427`), and a receiver
+  that starts with the alarm state unknown stays unknown until an alarm
+  changes or the outer unit boots (`FUN_e372`).
+
+### Live capture, 2026-12-08: boot burst after an outer-unit power cycle (board B)
+
+At 08:13:52, after the outer unit was power-cycled, it sent all five alarm
+types with `state=0`, in type order `0x20`, `0x21`, `0x22`, `0x23`, `0x26`,
+each ACKed by the panel, with a heartbeat + ACK before and after (`FUN_e372`).
+The I/Q file was kept; it is sample set `03` in the rtl_433_tests
+contribution. Two things follow:
+
+- `sludge_reminder` (`0x23`) and `gsm_fault` (`0x26`) are confirmed on air
+  for the first time, and all five type numbers now match the §4 mapping.
+- The boot burst sends `chemical_low` as clear even though E021 had been
+  active since 2026-12-07 and the chemical was not refilled. So after a
+  power cycle `state=0` means "re-initialised", not "condition fixed": the
+  alarm comes back only when the firmware re-detects it.
 
 A reference implementation's exact output shape (JSON field names) is in the
 rtl_433 decoder itself — see §8.
 
 ## 7. Recipe: capturing a `state=1` frame (`device_fault`, `0x22`)
 
-Never captured live (§4). Rather than waiting for a real failure, force it —
+`device_fault` `state=1` has never been captured live (§4). Rather than waiting for a real failure, force it —
 the actuator self-test (`FUN_a138`/`FUN_c9e1` in the firmware, see
 [`eeprom-map.md`](eeprom-map.md#how-the-firmware-addresses-the-7-output-channels--traced-from-fun_a138))
 flags any output channel whose readback doesn't clear. It runs at every phase
@@ -300,15 +366,22 @@ equivalent (no C code needed) and capture recipes.
   [`ghidra/codes.md`](ghidra/codes.md) §4. It has never been captured or
   exercised on air. There is no authentication: write commands can stop
   the plant, drive outputs or re-pair the unit (cmd `0x80`).
-- `msg_state=1` has never been observed (§4, §7).
-- What a short Test-button press does on air. Observed once on board B, §6:
-  it cleared a showing E021 and produced one `chemical_low` `state=0` frame.
-  In static analysis, a caller of the hold-timer `FUN_a245` reaches `FUN_e603`
+- `msg_state=1` has been observed only for `chemical_low` (§6). All five
+  types are confirmed with `state=0`; the other types' active frames are
+  firmware-derived (§4, §7).
+- What a Test-button press released at `5` does on air. Observed once on
+  board B, §6: it cleared a showing E021 and produced one `chemical_low`
+  `state=0` frame. Released at `5` is the start of the 5–10 s test-cycle
+  branch per the manual, but whether `S400` followed wasn't observed. In
+  static analysis, a caller of the hold-timer `FUN_a245` reaches `FUN_e603`
   when the timer returns < 6. `FUN_e603` zeroes RAM `0x0150`–`0x0158` and then
-  calls `FUN_e427`, the five-type resync. Two points are unresolved: whether
-  that branch is the short press, and why only one frame (not five) was
-  seen. Don't use a short press as a non-destructive way to read alarm
-  state, because it cleared the alarm.
+  calls `FUN_e427`, the five-type resync. Three points are unresolved: which
+  branch a release at `5` takes, whether the `< 6` branch is the one taken,
+  and why only one frame (not five) was seen. Don't use the Test button as a
+  non-destructive way to read alarm state, because it cleared the alarm.
+- What triggers the five-type resync `FUN_e427` in normal operation. A
+  panel returning after 8 h unplugged doesn't (§6). Whether alarm frames are
+  retried like heartbeats when not ACKed is also unobserved.
 - No TX has ever been attempted from a third-party implementation against
   the real panel — the config in §2 is correct per the firmware's own write,
   but "the panel accepts a frame built by someone else's TX chain" is
