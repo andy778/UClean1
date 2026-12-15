@@ -8,3 +8,9 @@ updates:
     schedule:
       # Check for updates to GitHub Actions every week
       interval: "weekly"
+    groups:
+      # All codeql-action steps (init, analyze, upload-sarif) must run the
+      # same version, so bump them together in a single PR.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
